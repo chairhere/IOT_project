@@ -45,3 +45,13 @@
    ```
 3. **準備 Pico 2 W**：
    參閱 [`red_team/pico_hid/README.md`](./red_team/pico_hid/README.md) 完成 CircuitPython 9.2+ 韌體燒錄與 `adafruit_hid` 部署。
+
+
+---
+
+## 注意事項
+
+1. pico 2w原版本 :
+   ```
+   (name='micropython', version=(1, 28, 0, ''), _machine='Raspberry Pi Pico 2 W with RP2350', _mpy=7942, _build='RPI_PICO2_W', _thread='unsafe') 3.4.0; MicroPython v1.28.0 on 2026-04-06
+   ```

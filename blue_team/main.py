@@ -6,7 +6,7 @@ import argparse
 from pathlib import Path
 import random
 
-from blue_team.collector import KeyEvent, KeyboardCollector
+from blue_team.collector import KeyEvent, KeyboardCollector, KeystrokeRecorder
 from blue_team.detector import KeystrokeAnalyzer
 from blue_team.guard import ResponseGuard
 
@@ -45,16 +45,80 @@ def main() -> None:
     )
     parser.add_argument(
         "--mode",
-        choices=["dry-run", "monitor"],
+        choices=["dry-run", "monitor", "record"],
         default="dry-run",
-        help="dry-run: 執行合成時序自我測試；monitor: 啟動 Windows 鍵盤 Hook 即時監控",
+        help=(
+            "dry-run: 執行合成時序自我測試；"
+            "monitor: 啟動 Windows 鍵盤 Hook 即時監控；"
+            "record: 錄製按鍵時序資料集至 CSV（不攔截按鍵）"
+        ),
     )
     parser.add_argument(
         "--auto-lock",
         action="store_true",
         help="於 monitor 模式下偵測到異常時實際呼叫 LockWorkStation 鎖定螢幕（開發測試請謹慎開啟）",
     )
+    parser.add_argument(
+        "--label",
+        default="human_normal",
+        help="record 模式的資料來源標記（例如 human_normal、human_fast、pico2w_fast、pico2w_jitter）",
+    )
+    parser.add_argument(
+        "--output-dir",
+        default="data/raw",
+        help="record 模式的 CSV 輸出目錄（預設 data/raw）",
+    )
+    parser.add_argument(
+        "--anonymize-keys",
+        action="store_true",
+        help="record 模式下將 vk_code 與 scan_code 去識別化為 0，僅保留時序特徵",
+    )
+    parser.add_argument(
+        "--start-paused",
+        action="store_true",
+        help="record 模式下啟動時先暫停，待就定位後按 F9 開始/暫停錄製",
+    )
     args = parser.parse_args()
+
+    if args.mode == "record":
+        recorder = KeystrokeRecorder(
+            label=args.label,
+            output_dir=Path(args.output_dir),
+            anonymize_keys=args.anonymize_keys,
+            start_paused=args.start_paused,
+        )
+        print(f"[*] 啟動按鍵時序資料採集模式 (label={args.label})")
+        print(f"[*] 輸出檔案：{recorder.file_path}")
+        print(
+            "[!] 隱私提醒：僅限輸入固定公開測試文本或執行無害測試腳本，"
+            "切勿輸入密碼或個人敏感資訊。"
+        )
+        initial_state = "暫停中（就定位後按 F9 開始）" if args.start_paused else "錄製中"
+        print(
+            f"[*] 目前狀態：{initial_state} | 只記錄、不偵測也不攔截按鍵；"
+            "隨時可按 F9 開始/暫停，完成後按 Ctrl+C 結束並查看統計摘要..."
+        )
+        collector = KeyboardCollector(on_event=recorder.record_event)
+        try:
+            collector.start()
+        except KeyboardInterrupt:
+            collector.stop()
+        finally:
+            summary = recorder.close()
+            print("\n[*] 錄製結束，統計摘要：")
+            print(f"    檔案路徑   : {summary['file_path']}")
+            print(f"    事件總數   : {summary['event_count']}")
+            print(
+                f"    Dwell Time : n={summary['dwell_count']}, "
+                f"mean={summary['mean_dwell_ms']:.2f}ms, "
+                f"std={summary['std_dwell_ms']:.2f}ms"
+            )
+            print(
+                f"    Flight Time: n={summary['flight_count']}, "
+                f"mean={summary['mean_flight_ms']:.2f}ms, "
+                f"std={summary['std_flight_ms']:.2f}ms"
+            )
+        return
 
     analyzer = KeystrokeAnalyzer()
     guard = ResponseGuard(
