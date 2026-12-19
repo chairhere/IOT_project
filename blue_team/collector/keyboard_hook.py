@@ -1,0 +1,104 @@
+"""Windows Low-Level Keyboard Hook (WH_KEYBOARD_LL) 事件擷取骨架。"""
+
+from __future__ import annotations
+
+import ctypes
+from ctypes import wintypes
+from dataclasses import dataclass
+import time
+from typing import Callable
+
+WH_KEYBOARD_LL = 13
+WM_KEYDOWN = 0x0100
+WM_KEYUP = 0x0101
+WM_SYSKEYDOWN = 0x0104
+WM_SYSKEYUP = 0x0105
+LLKHF_INJECTED = 0x00000010
+
+
+@dataclass(frozen=True)
+class KeyEvent:
+    """單一按鍵事件結構（供特徵分析與資料集採集共用）。"""
+
+    vk_code: int
+    scan_code: int
+    event_type: str  # "down" | "up"
+    timestamp_ms: float
+    is_software_injected: bool = False
+
+
+class KBDLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [
+        ("vkCode", wintypes.DWORD),
+        ("scanCode", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_ulonglong),
+    ]
+
+
+HOOKPROC = ctypes.WINFUNCTYPE(
+    ctypes.c_longlong, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM
+)
+
+
+class KeyboardCollector:
+    """透過 Windows WH_KEYBOARD_LL 擷取底層按鍵時序。"""
+
+    def __init__(self, on_event: Callable[[KeyEvent], bool | None]) -> None:
+        """
+        :param on_event: 事件回呼函式；若回傳 True 代表攔截（阻斷）該次按鍵事件傳遞。
+        """
+        self._on_event = on_event
+        self._hook_id: int | None = None
+        self._hook_proc_ref: HOOKPROC | None = None
+
+    def start(self) -> None:
+        """註冊全域低階鍵盤 Hook 並進入 Windows 訊息迴圈（僅限 Windows）。"""
+        user32 = ctypes.windll.user32
+
+        def _low_level_handler(
+            n_code: int, w_param: int, l_param: int
+        ) -> int:
+            if n_code >= 0 and w_param in (
+                WM_KEYDOWN,
+                WM_KEYUP,
+                WM_SYSKEYDOWN,
+                WM_SYSKEYUP,
+            ):
+                kb = ctypes.cast(l_param, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
+                event_type = (
+                    "down" if w_param in (WM_KEYDOWN, WM_SYSKEYDOWN) else "up"
+                )
+                event = KeyEvent(
+                    vk_code=int(kb.vkCode),
+                    scan_code=int(kb.scanCode),
+                    event_type=event_type,
+                    timestamp_ms=time.perf_counter() * 1000.0,
+                    is_software_injected=bool(kb.flags & LLKHF_INJECTED),
+                )
+                should_block = bool(self._on_event(event))
+                if should_block:
+                    return 1
+            return user32.CallNextHookEx(self._hook_id, n_code, w_param, l_param)
+
+        self._hook_proc_ref = HOOKPROC(_low_level_handler)
+        self._hook_id = user32.SetWindowsHookExW(
+            WH_KEYBOARD_LL, self._hook_proc_ref, None, 0
+        )
+        if not self._hook_id:
+            raise RuntimeError("無法註冊 WH_KEYBOARD_LL Keyboard Hook。")
+
+        msg = wintypes.MSG()
+        try:
+            while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
+                user32.TranslateMessage(ctypes.byref(msg))
+                user32.DispatchMessageW(ctypes.byref(msg))
+        finally:
+            self.stop()
+
+    def stop(self) -> None:
+        """解除鍵盤 Hook。"""
+        if self._hook_id:
+            ctypes.windll.user32.UnhookWindowsHookEx(self._hook_id)
+            self._hook_id = None

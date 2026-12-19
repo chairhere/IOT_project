@@ -1,0 +1,59 @@
+"""偵測到異常 HID 注入時的告警與自動鎖定處置器。"""
+
+from __future__ import annotations
+
+import ctypes
+import logging
+from pathlib import Path
+import sys
+
+from blue_team.detector.keystroke_analyzer import DetectionResult
+
+
+class ResponseGuard:
+    """負責記錄資安事件並在啟用防護時鎖定 Windows 工作站。"""
+
+    def __init__(
+        self,
+        enable_auto_lock: bool = False,
+        log_path: Path | None = None,
+    ) -> None:
+        self.enable_auto_lock = enable_auto_lock
+        self._logger = logging.getLogger("blue_team.guard")
+        if not self._logger.handlers:
+            self._logger.setLevel(logging.INFO)
+            formatter = logging.Formatter(
+                "%(asctime)s [%(levelname)s] %(message)s"
+            )
+            stream_handler = logging.StreamHandler(sys.stdout)
+            stream_handler.setFormatter(formatter)
+            self._logger.addHandler(stream_handler)
+
+            if log_path is not None:
+                log_path.parent.mkdir(parents=True, exist_ok=True)
+                file_handler = logging.FileHandler(log_path, encoding="utf-8")
+                file_handler.setFormatter(formatter)
+                self._logger.addHandler(file_handler)
+
+    def handle_detection(self, result: DetectionResult) -> bool:
+        """
+        處理偵測結果。
+        :return: 若為 True，通知 Collector 攔截後續按鍵事件。
+        """
+        if not result.is_anomalous:
+            return False
+
+        self._logger.warning(
+            "偵測到疑似 BadUSB / Pico 2 W HID 注入！原因：%s | "
+            "mean_dwell=%.2fms, mean_flight=%.2fms, std_flight=%.2fms",
+            result.reason,
+            result.mean_dwell_ms,
+            result.mean_flight_ms,
+            result.std_flight_ms,
+        )
+
+        if self.enable_auto_lock and sys.platform == "win32":
+            self._logger.warning("觸發智慧醫療終端保護機制：執行 LockWorkStation()")
+            ctypes.windll.user32.LockWorkStation()
+
+        return True

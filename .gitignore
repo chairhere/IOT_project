@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# 原始鍵盤時序資料與本機敏感紀錄（避免誤傳個資或真實側錄）
+data/raw/*.csv
+data/raw/*.jsonl
+data/processed/*.csv
+data/processed/*.parquet
+!data/**/.gitkeep
+!data/**/sample_*.csv
+
+# 防禦端執行期日誌與模型權重
+logs/
+*.log
+*.pkl
+*.joblib
+
+# CircuitPython / Pico 2 W 韌體與外部函式庫暫存
+*.uf2
+red_team/pico_hid/lib/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

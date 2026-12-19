@@ -1,0 +1,11 @@
+# Windows 系統 API 與全域鍵盤事件擷取 / 程序監控
+pywin32>=306; sys_platform == "win32"
+psutil>=5.9.0
+
+# 按鍵時序特徵分析與統計/機器學習偵測（選用/資料分析階段）
+numpy>=1.26.0
+pandas>=2.1.0
+scikit-learn>=1.4.0
+
+# 測試工具
+pytest>=8.0.0
