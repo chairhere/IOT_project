@@ -33,8 +33,18 @@ arm_pin.pull = digitalio.Pull.UP
 kbd = Keyboard(usb_hid.devices)
 layout = KeyboardLayoutUS(kbd)
 
+# 測試模式切換：
+# - "notepad_benchmark" : 於焦點視窗（記事本）輸出無害時序測試字串
+# - "cmd_benign"        : 僅限於隔離 Win10 VM (Medical_Lab_Net) 模擬開啟 cmd 並執行無害唯讀指令
+TEST_MODE = "cmd_benign"
+
 # 無害時序採集測試字串（包含大小寫與常見符號，可觀察繁中 IME 干擾與時序分佈）
-BENIGN_TEST_STRING = "MEDICAL_LAB_HID_TIMING_TEST_2026 [pico2w-check]"
+BENIGN_TEST_STRING = """
+    MEDICAL_LAB_HID_TIMING_TEST_2026 [pico2w-check]
+    MEDICAL_LAB_HID_TIMING_TEST_2026 [pico2w-check]
+    MEDICAL_LAB_HID_TIMING_TEST_2026 [pico2w-check]
+    MEDICAL_LAB_HID_TIMING_TEST_2026 [pico2w-check]
+"""
 
 
 def blink(times: int, interval: float = 0.15) -> None:
@@ -55,16 +65,41 @@ def type_with_profile(text: str, dwell_s: float = 0.008, flight_s: float = 0.012
     kbd.send(Keycode.ENTER)
 
 
+def run_cmd_benign_demo(flight_s: float = 0.012) -> None:
+    """
+    模擬 BadUSB 透過 Win+R 開啟 cmd 並執行無害本機唯讀指令。
+    安全邊界：僅執行 echo 與 whoami，不含任何下載、連線或系統變更操作。
+    """
+    # 1. 開啟 Windows「執行」對話框
+    kbd.send(Keycode.GUI, Keycode.R)
+    time.sleep(0.6)
+
+    # 2. 啟動 cmd 視窗
+    type_with_profile("cmd", flight_s=flight_s)
+    time.sleep(1.0)
+
+    # 3. 執行完全無害的唯讀驗證指令
+    type_with_profile(
+        "echo [MEDICAL_LAB_BENIGN_TEST] Pico2W HID Simulation OK",
+        flight_s=flight_s,
+    )
+    time.sleep(0.3)
+    type_with_profile("whoami", flight_s=flight_s)
+
+
 if arm_pin.value:
     # GP15 未接地：安全待命模式
     print("[SAFE MODE] GP15 未接地，不執行 HID 鍵盤輸出。可安全編輯 CIRCUITPY 檔案。")
     blink(2, 0.4)
 else:
     # GP15 接地：實驗觸發模式
-    print("[ARMED] 偵測到 GP15 接地，3 秒後輸出無害時序測試字串...")
+    print(f"[ARMED] 偵測到 GP15 接地，模式={TEST_MODE}，3 秒後執行無害 HID 模擬測試...")
     blink(6, 0.25)
     time.sleep(1.5)
     led.value = True
-    type_with_profile(BENIGN_TEST_STRING, dwell_s=0.008, flight_s=0.012)
+    if TEST_MODE == "cmd_benign":
+        run_cmd_benign_demo(flight_s=0.012)
+    else:
+        type_with_profile(BENIGN_TEST_STRING, dwell_s=0.008, flight_s=0.012)
     led.value = False
-    print("[DONE] 測試字串輸出完成。")
+    print("[DONE] 無害 HID 模擬測試完成。")

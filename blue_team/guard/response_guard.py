@@ -45,11 +45,14 @@ class ResponseGuard:
 
         self._logger.warning(
             "偵測到疑似 BadUSB / Pico 2 W HID 注入！原因：%s | "
-            "mean_dwell=%.2fms, mean_flight=%.2fms, std_flight=%.2fms",
+            "mean_dwell=%.2fms, std_dwell=%.2fms, "
+            "mean_flight=%.2fms, std_flight=%.2fms, unique_ratio=%.2f",
             result.reason,
             result.mean_dwell_ms,
+            result.std_dwell_ms,
             result.mean_flight_ms,
             result.std_flight_ms,
+            result.unique_key_ratio,
         )
 
         if self.enable_auto_lock and sys.platform == "win32":
