@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 import sys
 
+from blue_team.collector.usb_whitelist import UsbHidDevice
 from blue_team.detector.keystroke_analyzer import DetectionResult
 
 
@@ -60,3 +61,28 @@ class ResponseGuard:
             ctypes.windll.user32.LockWorkStation()
 
         return True
+
+    def handle_usb_alert(
+        self,
+        device: UsbHidDevice,
+        reason: str,
+        strict_lock: bool = False,
+    ) -> None:
+        """處理 Layer 1 未授權 USB HID 裝置插入告警。"""
+        reason_text = (
+            "命中高風險 VID（如 Raspberry Pi Pico 2 W）"
+            if reason == "high_risk_vid"
+            else "不在授權 USB HID 白名單內"
+        )
+        self._logger.warning(
+            "[USB 白名單告警] 偵測到未授權 USB HID 裝置接入！裝置=%s | "
+            "原因：%s (%s) | 已通知 Layer 2 進入高警戒模式（判定視窗收緊為 6 鍵）",
+            device.vid_pid,
+            reason_text,
+            reason,
+        )
+        if strict_lock and sys.platform == "win32":
+            self._logger.warning(
+                "[USB 白名單嚴格模式] 觸發即時鎖定：執行 LockWorkStation()"
+            )
+            ctypes.windll.user32.LockWorkStation()

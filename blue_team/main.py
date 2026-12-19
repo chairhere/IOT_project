@@ -6,7 +6,14 @@ import argparse
 from pathlib import Path
 import random
 
-from blue_team.collector import KeyEvent, KeyboardCollector, KeystrokeRecorder
+from blue_team.collector import (
+    KeyEvent,
+    KeyboardCollector,
+    KeystrokeRecorder,
+    UsbHidDevice,
+    UsbWhitelist,
+    UsbWhitelistMonitor,
+)
 from blue_team.detector import KeystrokeAnalyzer
 from blue_team.guard import ResponseGuard
 
@@ -45,13 +52,29 @@ def main() -> None:
     )
     parser.add_argument(
         "--mode",
-        choices=["dry-run", "monitor", "record"],
+        choices=["dry-run", "monitor", "record", "init-whitelist"],
         default="dry-run",
         help=(
             "dry-run: 執行合成時序自我測試；"
-            "monitor: 啟動 Windows 鍵盤 Hook 即時監控；"
-            "record: 錄製按鍵時序資料集至 CSV（不攔截按鍵）"
+            "monitor: 啟動 Layer 1 USB 白名單與 Layer 2 鍵盤 Hook 雙層監控；"
+            "record: 錄製按鍵時序資料集至 CSV（不攔截按鍵）；"
+            "init-whitelist: 掃描目前連線之合法 USB HID 裝置並建立白名單 JSON"
         ),
+    )
+    parser.add_argument(
+        "--whitelist",
+        default="blue_team/config/usb_whitelist.json",
+        help="USB HID 白名單 JSON 路徑（預設 blue_team/config/usb_whitelist.json）",
+    )
+    parser.add_argument(
+        "--disable-usb-monitor",
+        action="store_true",
+        help="於 monitor 模式下停用 Layer 1 USB HID 白名單監控",
+    )
+    parser.add_argument(
+        "--strict-usb-lock",
+        action="store_true",
+        help="於 monitor 模式下偵測到未授權 USB HID 插入時立即呼叫 LockWorkStation()",
     )
     parser.add_argument(
         "--auto-lock",
@@ -79,6 +102,25 @@ def main() -> None:
         help="record 模式下啟動時先暫停，待就定位後按 F9 開始/暫停錄製",
     )
     args = parser.parse_args()
+
+    if args.mode == "init-whitelist":
+        whitelist_path = Path(args.whitelist)
+        whitelist, allowed, excluded = UsbWhitelist.save_from_current_devices(
+            whitelist_path
+        )
+        print(f"[*] 已建立 USB HID 白名單：{whitelist_path}")
+        print(f"    高風險 VID 黑名單：{sorted(whitelist.high_risk_vids)}")
+        print(f"    已加入白名單裝置 ({len(allowed)} 台)：")
+        if allowed:
+            for dev in allowed:
+                print(f"      - {dev.vid_pid}")
+        else:
+            print("      （未偵測到其他 USB HID 裝置，將僅依高風險 VID 規則運作）")
+        if excluded:
+            print(f"    已自動排除高風險裝置 ({len(excluded)} 台)：")
+            for dev in excluded:
+                print(f"      - {dev.vid_pid}")
+        return
 
     if args.mode == "record":
         recorder = KeystrokeRecorder(
@@ -131,8 +173,37 @@ def main() -> None:
         return
 
     print(
-        f"[*] 啟動 Windows Keyboard Hook 監控中 (auto_lock={args.auto_lock})，按 Ctrl+C 結束..."
+        f"[*] 啟動 Windows Keyboard Hook 監控中 "
+        f"(auto_lock={args.auto_lock}, strict_usb_lock={args.strict_usb_lock})，按 Ctrl+C 結束..."
     )
+
+    usb_monitor: UsbWhitelistMonitor | None = None
+    whitelist_path = Path(args.whitelist)
+    if args.disable_usb_monitor:
+        print("[*] 已停用 Layer 1 USB HID 白名單監控。")
+    elif whitelist_path.exists():
+        whitelist = UsbWhitelist.load(whitelist_path)
+        print(
+            f"[*] 已啟動 Layer 1 USB HID 白名單監控：{whitelist_path} "
+            f"(允許 {len(whitelist.allowed_vid_pids)} 台, 高風險 VID={sorted(whitelist.high_risk_vids)})"
+        )
+
+        def _on_unauthorized_usb(device: UsbHidDevice, reason: str) -> None:
+            guard.handle_usb_alert(
+                device, reason, strict_lock=args.strict_usb_lock
+            )
+            analyzer.set_high_alert(True, alert_window_size=6)
+
+        usb_monitor = UsbWhitelistMonitor(
+            whitelist=whitelist,
+            on_unauthorized=_on_unauthorized_usb,
+        )
+        usb_monitor.start()
+    else:
+        print(
+            f"[!] 找不到白名單檔案 {whitelist_path}，僅啟用 Layer 2 按鍵行為偵測。"
+            "（請先執行 python -m blue_team.main --mode init-whitelist 建立白名單）"
+        )
 
     def _on_key_event(event: KeyEvent) -> bool:
         result = analyzer.process_event(event)
@@ -144,6 +215,9 @@ def main() -> None:
     except KeyboardInterrupt:
         collector.stop()
         print("\n[*] 已停止監控。")
+    finally:
+        if usb_monitor is not None:
+            usb_monitor.stop()
 
 
 if __name__ == "__main__":

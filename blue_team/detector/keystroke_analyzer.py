@@ -60,6 +60,25 @@ class KeystrokeAnalyzer:
         self._dwell_window: deque[float] = deque(maxlen=window_size)
         self._flight_window: deque[float] = deque(maxlen=window_size)
         self._vk_window: deque[int] = deque(maxlen=window_size)
+        self._high_alert: bool = False
+        self._alert_window_size: int = 6
+
+    @property
+    def effective_window_size(self) -> int:
+        """目前生效的最小判定視窗大小（Layer 1 高警戒模式下自動收緊）。"""
+        if self._high_alert:
+            return min(self.window_size, self._alert_window_size)
+        return self.window_size
+
+    def set_high_alert(
+        self, enabled: bool, alert_window_size: int = 6
+    ) -> None:
+        """
+        由 Layer 1 USB HID 白名單監控聯動呼叫。
+        啟用高警戒模式時，將判定所需的最小視窗收緊至 alert_window_size（預設 6 鍵）。
+        """
+        self._high_alert = enabled
+        self._alert_window_size = max(2, alert_window_size)
 
     def process_event(self, event: KeyEvent) -> DetectionResult:
         """更新按鍵事件並評估目前滑動視窗是否符合自動化 HID 注入特徵。"""
@@ -83,28 +102,38 @@ class KeystrokeAnalyzer:
 
     def evaluate(self) -> DetectionResult:
         """根據目前視窗樣本進行多維度統計規則判定（後續可擴充替換為 ML 模型）。"""
+        req = self.effective_window_size
         n_dwell = len(self._dwell_window)
         n_flight = len(self._flight_window)
-        if n_dwell < self.window_size or n_flight < self.window_size:
+        if n_dwell < req or n_flight < req:
             return DetectionResult(
                 is_anomalous=False,
                 reason="collecting_baseline_window",
                 sample_count=min(n_dwell, n_flight),
             )
 
-        mean_dwell = statistics.fmean(self._dwell_window)
+        # 高警戒模式下聚焦最新 req 筆事件，避免混入先前正常打字樣本而延遲攔截
+        if self._high_alert:
+            dwell_vals = list(self._dwell_window)[-req:]
+            flight_vals = list(self._flight_window)[-req:]
+            vk_vals = list(self._vk_window)[-req:]
+        else:
+            dwell_vals = list(self._dwell_window)
+            flight_vals = list(self._flight_window)
+            vk_vals = list(self._vk_window)
+
+        mean_dwell = statistics.fmean(dwell_vals)
         std_dwell = (
-            statistics.stdev(self._dwell_window) if n_dwell >= 2 else 0.0
+            statistics.stdev(dwell_vals) if len(dwell_vals) >= 2 else 0.0
         )
-        mean_flight = statistics.fmean(self._flight_window)
+        mean_flight = statistics.fmean(flight_vals)
         std_flight = (
-            statistics.stdev(self._flight_window) if n_flight >= 2 else 0.0
+            statistics.stdev(flight_vals) if len(flight_vals) >= 2 else 0.0
         )
         unique_key_ratio = (
-            len(set(self._vk_window)) / len(self._vk_window)
-            if self._vk_window
-            else 0.0
+            len(set(vk_vals)) / len(vk_vals) if vk_vals else 0.0
         )
+        sample_count = len(flight_vals)
 
         # 規則 A：非人類超短且穩定的按壓停留時間
         if (
@@ -118,7 +147,7 @@ class KeystrokeAnalyzer:
                     f"< {self.max_robotic_mean_dwell_ms:.2f}ms, "
                     f"std_dwell={std_dwell:.2f}ms < {self.max_robotic_std_dwell_ms:.2f}ms)"
                 ),
-                sample_count=n_flight,
+                sample_count=sample_count,
                 mean_dwell_ms=mean_dwell,
                 std_dwell_ms=std_dwell,
                 std_flight_ms=std_flight,
@@ -138,7 +167,7 @@ class KeystrokeAnalyzer:
                     f"高速低變異機械注入異常 (mean_flight={mean_flight:.2f}ms, "
                     f"std_flight={std_flight:.2f}ms, mean_dwell={mean_dwell:.2f}ms)"
                 ),
-                sample_count=n_flight,
+                sample_count=sample_count,
                 mean_dwell_ms=mean_dwell,
                 std_dwell_ms=std_dwell,
                 std_flight_ms=std_flight,
@@ -158,7 +187,7 @@ class KeystrokeAnalyzer:
                     f"等距慢速機械節奏異常 (std_flight={std_flight:.2f}ms, "
                     f"std_dwell={std_dwell:.2f}ms, unique_ratio={unique_key_ratio:.2f})"
                 ),
-                sample_count=n_flight,
+                sample_count=sample_count,
                 mean_dwell_ms=mean_dwell,
                 std_dwell_ms=std_dwell,
                 std_flight_ms=std_flight,
@@ -169,7 +198,7 @@ class KeystrokeAnalyzer:
         return DetectionResult(
             is_anomalous=False,
             reason="normal_human_typing",
-            sample_count=n_flight,
+            sample_count=sample_count,
             mean_dwell_ms=mean_dwell,
             std_dwell_ms=std_dwell,
             std_flight_ms=std_flight,

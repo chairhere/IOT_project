@@ -2,5 +2,19 @@
 
 from .keyboard_hook import KeyEvent, KeyboardCollector
 from .recorder import KeystrokeRecorder
+from .usb_whitelist import (
+    UsbHidDevice,
+    UsbWhitelist,
+    UsbWhitelistMonitor,
+    enumerate_present_hid_devices,
+)
 
-__all__ = ["KeyEvent", "KeyboardCollector", "KeystrokeRecorder"]
+__all__ = [
+    "KeyEvent",
+    "KeyboardCollector",
+    "KeystrokeRecorder",
+    "UsbHidDevice",
+    "UsbWhitelist",
+    "UsbWhitelistMonitor",
+    "enumerate_present_hid_devices",
+]
