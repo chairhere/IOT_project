@@ -33,13 +33,36 @@ class KBDLLHOOKSTRUCT(ctypes.Structure):
         ("scanCode", wintypes.DWORD),
         ("flags", wintypes.DWORD),
         ("time", wintypes.DWORD),
-        ("dwExtraInfo", ctypes.c_ulonglong),
+        ("dwExtraInfo", ctypes.c_size_t),
     ]
 
 
+LRESULT = wintypes.LPARAM
 HOOKPROC = ctypes.WINFUNCTYPE(
-    ctypes.c_longlong, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM
+    LRESULT, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM
 )
+
+
+def _configure_user32(user32: ctypes.WinDLL) -> None:
+    """宣告 64 位元 Windows API 參數與回傳型別，避免指標溢位。"""
+    user32.SetWindowsHookExW.argtypes = [
+        ctypes.c_int,
+        HOOKPROC,
+        wintypes.HINSTANCE,
+        wintypes.DWORD,
+    ]
+    user32.SetWindowsHookExW.restype = wintypes.HHOOK
+
+    user32.CallNextHookEx.argtypes = [
+        wintypes.HHOOK,
+        ctypes.c_int,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+    ]
+    user32.CallNextHookEx.restype = LRESULT
+
+    user32.UnhookWindowsHookEx.argtypes = [wintypes.HHOOK]
+    user32.UnhookWindowsHookEx.restype = wintypes.BOOL
 
 
 class KeyboardCollector:
@@ -56,6 +79,7 @@ class KeyboardCollector:
     def start(self) -> None:
         """註冊全域低階鍵盤 Hook 並進入 Windows 訊息迴圈（僅限 Windows）。"""
         user32 = ctypes.windll.user32
+        _configure_user32(user32)
 
         def _low_level_handler(
             n_code: int, w_param: int, l_param: int
