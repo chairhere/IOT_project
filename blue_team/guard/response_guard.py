@@ -69,11 +69,13 @@ class ResponseGuard:
         strict_lock: bool = False,
     ) -> None:
         """處理 Layer 1 未授權 USB HID 裝置插入告警。"""
-        reason_text = (
-            "命中高風險 VID（如 Raspberry Pi Pico 2 W）"
-            if reason == "high_risk_vid"
-            else "不在授權 USB HID 白名單內"
-        )
+        if reason == "blacklisted_vid_pid":
+            reason_text = "命中前科黑名單硬體（曾觸發異常 HID 注入）"
+        elif reason == "high_risk_vid":
+            reason_text = "命中高風險 VID（如 Raspberry Pi Pico 2 W）"
+        else:
+            reason_text = "不在授權 USB HID 白名單內"
+
         self._logger.warning(
             "[USB 白名單告警] 偵測到未授權 USB HID 裝置接入！裝置=%s | "
             "原因：%s (%s) | 已通知 Layer 2 進入高警戒模式（判定視窗收緊為 6 鍵）",
@@ -81,8 +83,25 @@ class ResponseGuard:
             reason_text,
             reason,
         )
-        if strict_lock and sys.platform == "win32":
+        should_lock_now = strict_lock or (
+            reason == "blacklisted_vid_pid" and self.enable_auto_lock
+        )
+        if should_lock_now and sys.platform == "win32":
+            lock_label = (
+                "USB 黑名單即時阻斷"
+                if reason == "blacklisted_vid_pid"
+                else "USB 白名單嚴格模式"
+            )
             self._logger.warning(
-                "[USB 白名單嚴格模式] 觸發即時鎖定：執行 LockWorkStation()"
+                "[%s] 觸發即時鎖定：執行 LockWorkStation()",
+                lock_label,
             )
             ctypes.windll.user32.LockWorkStation()
+
+    def handle_auto_blacklist(self, device: UsbHidDevice) -> None:
+        """記錄異常 HID 裝置已被自動寫入持久化黑名單。"""
+        self._logger.warning(
+            "[自動黑名單] 已將異常 USB HID 裝置 %s 加入持久化黑名單！"
+            "下次重新接入時將立即告警（啟用 --auto-lock 時直接鎖屏）。",
+            device.vid_pid,
+        )

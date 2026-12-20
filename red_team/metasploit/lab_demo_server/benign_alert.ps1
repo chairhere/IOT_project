@@ -1,5 +1,5 @@
 # ==============================================================================
-# Medical Terminal Security Project - Scenario A: Benign Fileless Demo Script
+# Medical Terminal Security Project - Scenario A: Fileless Demo Script
 # Safety notice:
 #   Strictly for isolated VirtualBox internal network (Medical_Lab_Net).
 #   Pure ASCII source (UTF-8 Base64 text) to avoid PowerShell 5.1 irm Latin-1
@@ -17,7 +17,7 @@ $hostname = $env:COMPUTERNAME
 $userName = $env:USERNAME
 $now = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
 
-$title = "Medical Lab - Fileless HID Demo (Benign)"
+$title = "Medical Lab - Fileless HID Demo"
 $line1 = Decode-Utf8Base64 "W01FRElDQUxfTEFCX0RFTU9dIOaooeaTrOeEoeaqlOahiOiomOaGtumrlOi8ieWFpeaIkOWKn++8gQ=="
 $line2 = Decode-Utf8Base64 "6Iul5pyq5ZWf55So6Ziy56am57O757Wx77yM6Yar55mC57WC56uv5bey5pa85pW456eS5YWn6YGt5o6l566h44CC"
 $lHost = Decode-Utf8Base64 "5Li75qmf5ZCN56ix77ya"

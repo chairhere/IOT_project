@@ -7,6 +7,7 @@ from .usb_whitelist import (
     UsbWhitelist,
     UsbWhitelistMonitor,
     enumerate_present_hid_devices,
+    find_non_whitelisted_present_devices,
 )
 
 __all__ = [
@@ -17,4 +18,5 @@ __all__ = [
     "UsbWhitelist",
     "UsbWhitelistMonitor",
     "enumerate_present_hid_devices",
+    "find_non_whitelisted_present_devices",
 ]

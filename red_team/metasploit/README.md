@@ -18,7 +18,7 @@
 2. **Layer 2 — 按鍵行為特徵層（核心實作）**：`blue_team` 在第幾個按鍵事件內完成異常判定並觸發 `LockWorkStation` 或攔截輸入。
 3. **Layer 3 — 系統內建防護與程序監控對照**：Windows Event Log（PowerShell Script Block Logging Event ID `4104`、AMSI 攔截紀錄）與異常子程序衍生偵測。
 
-## 3. 情境 A：無害 Fileless 記憶體載入視覺化 Demo 操作步驟
+## 3. 情境 A：Fileless 記憶體載入視覺化 Demo 操作步驟
 
 > 僅限於隔離內部網路 `Medical_Lab_Net` 內執行。目標腳本 [`lab_demo_server/benign_alert.ps1`](./lab_demo_server/benign_alert.ps1) 完全唯讀，僅彈出警示視窗。
 
@@ -27,7 +27,7 @@
 * **Windows 10 VM**（Internal Network: `Medical_Lab_Net`）：設為 `192.168.56.10/24`（不設 Default Gateway）。
 * 驗證隔離與連通性：在 Win10 VM 中確認 `ping 192.168.56.20` 可通、`ping 8.8.8.8` 失敗。
 
-### Step 2：於 Kali Linux VM 啟動無害展示腳本伺服器
+### Step 2：於 Kali Linux VM 啟動展示腳本伺服器
 將 `red_team/metasploit/lab_demo_server/` 目錄（含 `benign_alert.ps1`）複製至 Kali Linux VM，執行：
 ```bash
 cd lab_demo_server

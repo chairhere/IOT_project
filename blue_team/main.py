@@ -13,6 +13,7 @@ from blue_team.collector import (
     UsbHidDevice,
     UsbWhitelist,
     UsbWhitelistMonitor,
+    find_non_whitelisted_present_devices,
 )
 from blue_team.detector import KeystrokeAnalyzer
 from blue_team.guard import ResponseGuard
@@ -132,7 +133,7 @@ def main() -> None:
         print(f"[*] 啟動按鍵時序資料採集模式 (label={args.label})")
         print(f"[*] 輸出檔案：{recorder.file_path}")
         print(
-            "[!] 隱私提醒：僅限輸入固定公開測試文本或執行無害測試腳本，"
+            "[!] 隱私提醒：僅限輸入固定公開測試文本或執行測試腳本，"
             "切勿輸入密碼或個人敏感資訊。"
         )
         initial_state = "暫停中（就定位後按 F9 開始）" if args.start_paused else "錄製中"
@@ -178,6 +179,7 @@ def main() -> None:
     )
 
     usb_monitor: UsbWhitelistMonitor | None = None
+    whitelist: UsbWhitelist | None = None
     whitelist_path = Path(args.whitelist)
     if args.disable_usb_monitor:
         print("[*] 已停用 Layer 1 USB HID 白名單監控。")
@@ -185,7 +187,9 @@ def main() -> None:
         whitelist = UsbWhitelist.load(whitelist_path)
         print(
             f"[*] 已啟動 Layer 1 USB HID 白名單監控：{whitelist_path} "
-            f"(允許 {len(whitelist.allowed_vid_pids)} 台, 高風險 VID={sorted(whitelist.high_risk_vids)})"
+            f"(允許 {len(whitelist.allowed_vid_pids)} 台, "
+            f"黑名單 {len(whitelist.blacklisted_vid_pids)} 台, "
+            f"高風險 VID={sorted(whitelist.high_risk_vids)})"
         )
 
         def _on_unauthorized_usb(device: UsbHidDevice, reason: str) -> None:
@@ -207,7 +211,12 @@ def main() -> None:
 
     def _on_key_event(event: KeyEvent) -> bool:
         result = analyzer.process_event(event)
-        return guard.handle_detection(result)
+        should_block = guard.handle_detection(result)
+        if result.is_anomalous and whitelist is not None:
+            for dev in find_non_whitelisted_present_devices(whitelist):
+                if whitelist.blacklist_device(dev):
+                    guard.handle_auto_blacklist(dev)
+        return should_block
 
     collector = KeyboardCollector(on_event=_on_key_event)
     try:

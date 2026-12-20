@@ -97,12 +97,14 @@ def enumerate_present_hid_devices() -> list[UsbHidDevice]:
 
 
 class UsbWhitelist:
-    """管理 USB HID 裝置 VID/PID 白名單與高風險 VID 黑名單。"""
+    """管理 USB HID 裝置 VID/PID 白名單、高風險 VID 與持久化自動黑名單。"""
 
     def __init__(
         self,
         allowed_vid_pids: set[str] | None = None,
         high_risk_vids: set[str] | None = None,
+        blacklisted_vid_pids: set[str] | None = None,
+        source_path: Path | None = None,
     ) -> None:
         self.allowed_vid_pids = {
             item.upper() for item in (allowed_vid_pids or set())
@@ -115,17 +117,43 @@ class UsbWhitelist:
                 else set(DEFAULT_HIGH_RISK_VIDS)
             )
         }
+        self.blacklisted_vid_pids = {
+            item.upper() for item in (blacklisted_vid_pids or set())
+        }
+        self.source_path = Path(source_path) if source_path is not None else None
+        self._lock = threading.Lock()
 
     @classmethod
     def load(cls, path: Path = DEFAULT_WHITELIST_PATH) -> "UsbWhitelist":
-        """從 JSON 檔案載入白名單設定。"""
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        """從 JSON 檔案載入白名單與黑名單設定（相容無 blacklisted_vid_pids 之舊檔）。"""
+        file_path = Path(path)
+        data = json.loads(file_path.read_text(encoding="utf-8"))
         return cls(
             allowed_vid_pids=set(data.get("allowed_vid_pids", [])),
             high_risk_vids=set(
                 data.get("high_risk_vids", list(DEFAULT_HIGH_RISK_VIDS))
             ),
+            blacklisted_vid_pids=set(data.get("blacklisted_vid_pids", [])),
+            source_path=file_path,
         )
+
+    def save(self, path: Path | None = None) -> None:
+        """將目前白名單與黑名單設定持久化寫回 JSON 檔案。"""
+        target = Path(path) if path is not None else self.source_path
+        if target is None:
+            return
+        with self._lock:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "allowed_vid_pids": sorted(self.allowed_vid_pids),
+                "high_risk_vids": sorted(self.high_risk_vids),
+                "blacklisted_vid_pids": sorted(self.blacklisted_vid_pids),
+            }
+            target.write_text(
+                json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            self.source_path = target
 
     @classmethod
     def save_from_current_devices(
@@ -135,7 +163,7 @@ class UsbWhitelist:
     ) -> tuple["UsbWhitelist", list[UsbHidDevice], list[UsbHidDevice]]:
         """
         掃描目前連線的合法 HID 裝置存為白名單 JSON。
-        自動排除屬於 high_risk_vids 的裝置（例如 Pico 2 W `2E8A`），避免誤將測試板加入白名單。
+        自動排除屬於 high_risk_vids 的裝置，避免誤將測試板加入白名單。
         """
         risk_set = {v.upper() for v in high_risk_vids}
         present = enumerate_present_hid_devices()
@@ -148,29 +176,51 @@ class UsbWhitelist:
             else:
                 allowed_devices.append(dev)
 
+        out_path = Path(path)
         whitelist = cls(
             allowed_vid_pids={d.vid_pid for d in allowed_devices},
             high_risk_vids=risk_set,
+            blacklisted_vid_pids=set(),
+            source_path=out_path,
         )
-        out_path = Path(path)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {
-            "allowed_vid_pids": sorted(whitelist.allowed_vid_pids),
-            "high_risk_vids": sorted(whitelist.high_risk_vids),
-        }
-        out_path.write_text(
-            json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
+        whitelist.save(out_path)
         return whitelist, allowed_devices, excluded_devices
+
+    def blacklist_device(self, device: UsbHidDevice) -> bool:
+        """
+        將觸發異常行為的未授權 USB HID 裝置寫入持久化黑名單。
+        防誤殺保護：拒絕將已授權白名單裝置自動拉黑。
+        :return: True 代表本次新增並寫入黑名單；False 代表受白名單保護或已在黑名單內。
+        """
+        vid_pid = device.vid_pid
+        if vid_pid in self.allowed_vid_pids:
+            return False
+        if vid_pid in self.blacklisted_vid_pids:
+            return False
+        self.blacklisted_vid_pids.add(vid_pid)
+        self.save()
+        return True
 
     def is_authorized(self, device: UsbHidDevice) -> tuple[bool, str]:
         """檢查單一 USB HID 裝置是否授權，回傳 (是否允許, 判定原因代碼)。"""
+        if device.vid_pid in self.blacklisted_vid_pids:
+            return False, "blacklisted_vid_pid"
         if device.vid.upper() in self.high_risk_vids:
             return False, "high_risk_vid"
         if device.vid_pid not in self.allowed_vid_pids:
             return False, "not_in_whitelist"
         return True, "whitelisted"
+
+
+def find_non_whitelisted_present_devices(
+    whitelist: UsbWhitelist,
+) -> list[UsbHidDevice]:
+    """列出目前連線中不在白名單 allowed_vid_pids 內的所有 USB HID 裝置。"""
+    return [
+        dev
+        for dev in enumerate_present_hid_devices()
+        if dev.vid_pid not in whitelist.allowed_vid_pids
+    ]
 
 
 class UsbWhitelistMonitor:
