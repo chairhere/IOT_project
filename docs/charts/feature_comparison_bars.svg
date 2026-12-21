@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 580" width="980" height="580" style="background:#ffffff;font-family:Microsoft JhengHei, PingFang TC, Noto Sans TC, sans-serif;">
+<rect x="0" y="0" width="980" height="580" fill="#ffffff"/>
+<text x="490.0" y="36" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">三類來源按鍵時序特徵均值對比（滑動視窗平均）</text>
+<text x="490.0" y="62" text-anchor="middle" font-size="13.5" fill="#475569">共 1373 筆滑動視窗（window=12, step=6）：Pico 2 W 四項指標皆大幅低於真人打字與音遊</text>
+<line x1="84" y1="466.0" x2="944" y2="466.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="72" y="470.0" text-anchor="end" font-size="12" fill="#475569">0</text>
+<line x1="84" y1="390.0" x2="944" y2="390.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="72" y="394.0" text-anchor="end" font-size="12" fill="#475569">50</text>
+<line x1="84" y1="314.0" x2="944" y2="314.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="72" y="318.0" text-anchor="end" font-size="12" fill="#475569">100</text>
+<line x1="84" y1="238.0" x2="944" y2="238.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="72" y="242.0" text-anchor="end" font-size="12" fill="#475569">150</text>
+<line x1="84" y1="162.0" x2="944" y2="162.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="72" y="166.0" text-anchor="end" font-size="12" fill="#475569">200</text>
+<line x1="84" y1="86.0" x2="944" y2="86.0" stroke="#e2e8f0" stroke-width="1"/>
+<text x="72" y="90.0" text-anchor="end" font-size="12" fill="#475569">250</text>
+<rect x="84" y="86" width="860" height="380" fill="none" stroke="#334155" stroke-width="1.5"/>
+<rect x="118.5" y="319.8" width="42.0" height="146.2" rx="3" fill="#2563eb"/>
+<text x="139.5" y="312.8" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">96.2</text>
+<rect x="170.5" y="294.2" width="42.0" height="171.8" rx="3" fill="#059669"/>
+<text x="191.5" y="287.2" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">113.0</text>
+<rect x="222.5" y="448.8" width="42.0" height="17.2" rx="3" fill="#dc2626"/>
+<text x="243.5" y="441.8" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">11.3</text>
+<text x="191.5" y="494" text-anchor="middle" font-size="13.5" font-weight="600" fill="#1e293b">Mean Dwell (ms)</text>
+<rect x="333.5" y="393.6" width="42.0" height="72.4" rx="3" fill="#2563eb"/>
+<text x="354.5" y="386.6" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">47.6</text>
+<rect x="385.5" y="367.3" width="42.0" height="98.7" rx="3" fill="#059669"/>
+<text x="406.5" y="360.3" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">64.9</text>
+<rect x="437.5" y="461.2" width="42.0" height="4.8" rx="3" fill="#dc2626"/>
+<text x="458.5" y="454.2" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">3.2</text>
+<text x="406.5" y="494" text-anchor="middle" font-size="13.5" font-weight="600" fill="#1e293b">Std Dwell (ms)</text>
+<rect x="548.5" y="129.5" width="42.0" height="336.5" rx="3" fill="#2563eb"/>
+<text x="569.5" y="122.5" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">221.4</text>
+<rect x="600.5" y="324.5" width="42.0" height="141.5" rx="3" fill="#059669"/>
+<text x="621.5" y="317.5" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">93.1</text>
+<rect x="652.5" y="450.6" width="42.0" height="15.4" rx="3" fill="#dc2626"/>
+<text x="673.5" y="443.6" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">10.1</text>
+<text x="621.5" y="494" text-anchor="middle" font-size="13.5" font-weight="600" fill="#1e293b">Mean Flight (ms)</text>
+<rect x="763.5" y="152.0" width="42.0" height="314.0" rx="3" fill="#2563eb"/>
+<text x="784.5" y="145.0" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">206.6</text>
+<rect x="815.5" y="358.7" width="42.0" height="107.3" rx="3" fill="#059669"/>
+<text x="836.5" y="351.7" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">70.6</text>
+<rect x="867.5" y="460.9" width="42.0" height="5.1" rx="3" fill="#dc2626"/>
+<text x="888.5" y="453.9" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1e293b">3.4</text>
+<text x="836.5" y="494" text-anchor="middle" font-size="13.5" font-weight="600" fill="#1e293b">Std Flight (ms)</text>
+<text x="28" y="276.0" text-anchor="middle" font-size="14" font-weight="600" fill="#1e293b" transform="rotate(-90 28 276.0)">時間 (ms)</text>
+<rect x="54" y="537" width="14" height="14" rx="2" fill="#2563eb"/>
+<text x="74" y="548" font-size="11.5" fill="#1e293b">一般真人打字 (human_normal) (n=171)</text>
+<rect x="362" y="537" width="14" height="14" rx="2" fill="#059669"/>
+<text x="382" y="548" font-size="11.5" fill="#1e293b">高速 / 音遊 osu! (human_fast) (n=1139)</text>
+<rect x="670" y="537" width="14" height="14" rx="2" fill="#dc2626"/>
+<text x="690" y="548" font-size="11.5" fill="#1e293b">Pico 2 W HID 注入 (pico2w_fast) (n=63)</text>
+</svg>

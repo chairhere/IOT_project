@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Keystroke Dynamics 特徵視覺化圖表</title>
+<style>
+  body { font-family: Microsoft JhengHei, PingFang TC, Noto Sans TC, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 28px; }
+  .wrap { max-width: 1020px; margin: 0 auto; }
+  h1 { margin-top: 0; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; margin-bottom: 24px; box-shadow: 0 2px 8px rgba(15,23,42,0.05); }
+  .card img { width: 100%; height: auto; display: block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>智慧醫療終端防禦專題 — Keystroke Dynamics 特徵圖表</h1>
+  <p>資料來源：<code>data/processed/features.csv</code>（共 1373 筆滑動視窗，<code>window=12, step=6</code>）</p>
+  <div class="card"><img src="dwell_vs_flight_scatter.svg" alt="Dwell vs Flight"></div>
+  <div class="card"><img src="std_dwell_vs_std_flight_scatter.svg" alt="Std Dwell vs Std Flight"></div>
+  <div class="card"><img src="feature_comparison_bars.svg" alt="Feature Comparison"></div>
+</div>
+</body>
+</html>

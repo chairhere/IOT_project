@@ -1,0 +1,7 @@
+{
+  "allowed_vid_pids": [],
+  "high_risk_vids": [
+    "239A"
+  ],
+  "blacklisted_vid_pids": []
+}
