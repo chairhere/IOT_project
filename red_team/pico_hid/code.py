@@ -49,7 +49,8 @@ KALI_LAB_URL = "http://192.168.56.20:8000/benign_alert.ps1"
 # - "sta" : 連上既有 2.4GHz Wi-Fi 或 iPhone 個人熱點（建議，最穩定）
 # - "ap"  : 由 Pico 2 W 自行開啟區域熱點
 WIFI_MODE = "sta"
-# 若留空，會自動從 CIRCUITPY/settings.toml 讀取 CIRCUITPY_WIFI_SSID / CIRCUITPY_WIFI_PASSWORD
+# 若留空，會自動從 CIRCUITPY/settings.toml 依序讀取 WIFI_SSID_1~3 / WIFI_PASS_1~3，
+# 並保留相容 CIRCUITPY_WIFI_SSID / CIRCUITPY_WIFI_PASSWORD
 WIFI_STA_SSID = ""
 WIFI_STA_PASS = ""
 WIFI_MDNS_HOSTNAME = "pico2w"
@@ -185,6 +186,49 @@ def _parse_request_line(raw_bytes: bytes) -> str:
     return "".join(chr(b) for b in first_bytes if 32 <= b < 127)
 
 
+def _load_wifi_candidates(os_mod) -> list:
+    """
+    依優先順序收集候選 Wi-Fi (ssid, password) 並依 ssid 去重：
+    1. code.py 的 WIFI_STA_SSID / WIFI_STA_PASS
+    2. settings.toml 的 WIFI_SSID_1~3 / WIFI_PASS_1~3（建議，避免撞系統開機自動連線）
+    3. settings.toml 的 CIRCUITPY_WIFI_SSID / CIRCUITPY_WIFI_PASSWORD（向下相容）
+    """
+    raw_pairs = [
+        (WIFI_STA_SSID, WIFI_STA_PASS),
+        (os_mod.getenv("WIFI_SSID_1") or "", os_mod.getenv("WIFI_PASS_1") or ""),
+        (os_mod.getenv("WIFI_SSID_2") or "", os_mod.getenv("WIFI_PASS_2") or ""),
+        (os_mod.getenv("WIFI_SSID_3") or "", os_mod.getenv("WIFI_PASS_3") or ""),
+        (
+            os_mod.getenv("CIRCUITPY_WIFI_SSID") or "",
+            os_mod.getenv("CIRCUITPY_WIFI_PASSWORD") or "",
+        ),
+    ]
+    candidates = []
+    seen = set()
+    for ssid, password in raw_pairs:
+        if ssid and ssid not in seen:
+            seen.add(ssid)
+            candidates.append((ssid, password))
+    return candidates
+
+
+def _scan_visible_ssids(wifi_mod) -> set:
+    """掃描周圍目前實際廣播中的 2.4GHz Wi-Fi SSID 集合，並確保停止掃描。"""
+    visible = set()
+    try:
+        for net in wifi_mod.radio.start_scanning_networks():
+            if net.ssid:
+                visible.add(net.ssid)
+    except Exception as exc:
+        print("[WIFI SCAN WARN] 掃描失敗：" + str(exc))
+    finally:
+        try:
+            wifi_mod.radio.stop_scanning_networks()
+        except Exception:
+            pass
+    return visible
+
+
 def run_wifi_trigger_server(cooldown_s: float = 3.0) -> None:
     """
     情境 B：啟動 Pico 2 W 區域 Wi-Fi AP 與極簡 HTTP 控制伺服器，
@@ -211,31 +255,70 @@ def run_wifi_trigger_server(cooldown_s: float = 3.0) -> None:
     }
 
     mdns_srv = None
+    try:
+        wifi.radio.enabled = True
+        time.sleep(0.2)
+    except Exception:
+        pass
     if WIFI_MODE == "sta":
         if wifi.radio.connected and wifi.radio.ipv4_address:
             print(
                 f"[WIFI STA] 偵測到已連線（{wifi.radio.ipv4_address}），直接沿用現有連線。"
             )
         else:
-            sta_ssid = WIFI_STA_SSID or os.getenv("CIRCUITPY_WIFI_SSID") or ""
-            sta_pass = WIFI_STA_PASS or os.getenv("CIRCUITPY_WIFI_PASSWORD") or ""
-            if not sta_ssid:
+            candidates = _load_wifi_candidates(os)
+            if not candidates:
                 raise RuntimeError(
                     "未設定 Wi-Fi SSID，請在 CIRCUITPY/settings.toml 設定 "
-                    + "CIRCUITPY_WIFI_SSID / CIRCUITPY_WIFI_PASSWORD 或填入 code.py。"
+                    + "WIFI_SSID_1 / WIFI_PASS_1（或 CIRCUITPY_WIFI_SSID / CIRCUITPY_WIFI_PASSWORD）。"
                 )
-            print(f"[WIFI STA] 正在連線至 {sta_ssid} ...")
+            connected = False
             last_err = None
-            for attempt in range(1, 4):
-                try:
-                    wifi.radio.connect(sta_ssid, sta_pass)
-                    last_err = None
+            for round_idx in range(1, 4):
+                print("[WIFI STA] 第 " + str(round_idx) + "/3 輪：掃描周圍 2.4GHz 熱點...")
+                visible = _scan_visible_ssids(wifi)
+                matched = [pair for pair in candidates if pair[0] in visible]
+                if visible:
+                    print("[WIFI SCAN] 掃描到：" + ", ".join(sorted(visible)))
+                if matched:
+                    targets = matched
+                else:
+                    print("[WIFI SCAN] 未掃到候選熱點，仍依順序嘗試備援清單...")
+                    targets = candidates
+
+                for sta_ssid, sta_pass in targets:
+                    print(
+                        "[WIFI STA] 第 "
+                        + str(round_idx)
+                        + "/3 輪，連線至 "
+                        + sta_ssid
+                        + " ..."
+                    )
+                    try:
+                        wifi.radio.connect(sta_ssid, sta_pass)
+                        print("[WIFI STA] 成功連線至 " + sta_ssid)
+                        connected = True
+                        last_err = None
+                        break
+                    except Exception as exc:
+                        last_err = exc
+                        print(
+                            "[WIFI STA] "
+                            + sta_ssid
+                            + " 連線失敗："
+                            + str(exc)
+                        )
+                        try:
+                            wifi.radio.enabled = False
+                            time.sleep(0.5)
+                            wifi.radio.enabled = True
+                            time.sleep(0.5)
+                        except Exception:
+                            time.sleep(0.5)
+                if connected:
                     break
-                except Exception as exc:
-                    last_err = exc
-                    print(f"[WIFI STA] 第 {attempt}/3 次連線失敗：{exc}")
-                    time.sleep(1.0)
-            if last_err is not None:
+                time.sleep(1.5)
+            if not connected and last_err is not None:
                 raise last_err
         host_ip = str(wifi.radio.ipv4_address)
     else:
@@ -299,78 +382,106 @@ def run_wifi_trigger_server(cooldown_s: float = 3.0) -> None:
     last_trigger_ts = 0.0
     busy = False
 
-    while True:
-        conn = None
-        try:
-            conn, addr = server.accept()
-        except OSError:
-            # 逾時時規律閃爍 LED 表示 Wi-Fi 熱點待命中
-            led.value = not led.value
-            continue
-        except Exception as exc:
-            print(f"[WIFI WARN] accept 例外：{exc}")
-            led.value = not led.value
-            continue
-
-        pending_action = None
-        pending_label = ""
-        try:
-            conn.settimeout(2.0)
-            n = conn.recv_into(req_buf)
-            if n <= 0:
-                continue
-            first_line = _parse_request_line(bytes(req_buf[:n]))
-            parts = first_line.split(" ")
-            if len(parts) < 2:
-                _send_all(conn, _build_http_response("400 Bad Request", "Bad Request"))
-                continue
-            method, path = parts[0].upper(), parts[1].split("?", 1)[0]
-
-            if method == "GET" and path == "/hotspot-detect.html":
-                # 回應 Apple CNA 連線探測，避免 iOS 判定連線異常自動斷開熱點
-                cna_body = b"<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>"
-                cna_header = (
-                    "HTTP/1.1 200 OK\r\n"
-                    + "Content-Type: text/html; charset=utf-8\r\n"
-                    + "Content-Length: " + str(len(cna_body)) + "\r\n"
-                    + "Connection: close\r\n\r\n"
-                ).encode("ascii")
-                _send_all(conn, cna_header + cna_body)
-            elif method == "GET":
-                _send_all(conn, _build_http_page(last_status))
-            elif method == "POST" and path in actions:
-                now = time.monotonic()
-                if busy or (now - last_trigger_ts) < cooldown_s:
-                    last_status = "冷卻保護中，請稍候再試"
-                    _send_all(conn, _build_http_page(last_status))
-                else:
-                    pending_label, pending_action = actions[path]
-                    last_status = f"已觸發：{pending_label}"
-                    # 先回傳 200 OK 並關閉連線，避免手機瀏覽器等待逾時重送
-                    _send_all(conn, _build_http_page(last_status))
-            else:
-                _send_all(conn, _build_http_response("404 Not Found", "Not Found"))
-        except Exception as exc:
-            print(f"[WIFI WARN] 處理連線時發生例外：{exc}")
-        finally:
-            if conn is not None:
-                try:
-                    conn.close()
-                except Exception:
-                    pass
-
-        if pending_action is not None:
-            busy = True
+    try:
+        while True:
+            if arm_pin.value:
+                print("[WIFI] 偵測到 GP15 斷開，安全結束伺服器。")
+                break
+            conn = None
             try:
-                print(f"[WIFI TRIGGER] 收到遠端觸發：{pending_label}")
-                led.value = True
-                time.sleep(0.5)
-                pending_action()
-                last_trigger_ts = time.monotonic()
-                last_status = f"完成：{pending_label}（可再次觸發）"
+                conn, addr = server.accept()
+            except OSError:
+                # 逾時時規律閃爍 LED 表示 Wi-Fi 熱點待命中
+                led.value = not led.value
+                continue
+            except KeyboardInterrupt:
+                raise
+            except Exception as exc:
+                print("[WIFI WARN] accept 例外：" + str(exc))
+                led.value = not led.value
+                continue
+
+            pending_action = None
+            pending_label = ""
+            try:
+                conn.settimeout(2.0)
+                n = conn.recv_into(req_buf)
+                if n <= 0:
+                    continue
+                first_line = _parse_request_line(bytes(req_buf[:n]))
+                parts = first_line.split(" ")
+                if len(parts) < 2:
+                    _send_all(conn, _build_http_response("400 Bad Request", "Bad Request"))
+                    continue
+                method, path = parts[0].upper(), parts[1].split("?", 1)[0]
+
+                if method == "GET" and path == "/hotspot-detect.html":
+                    # 回應 Apple CNA 連線探測，避免 iOS 判定連線異常自動斷開熱點
+                    cna_body = b"<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>"
+                    cna_header = (
+                        "HTTP/1.1 200 OK\r\n"
+                        + "Content-Type: text/html; charset=utf-8\r\n"
+                        + "Content-Length: " + str(len(cna_body)) + "\r\n"
+                        + "Connection: close\r\n\r\n"
+                    ).encode("ascii")
+                    _send_all(conn, cna_header + cna_body)
+                elif method == "GET":
+                    _send_all(conn, _build_http_page(last_status))
+                elif method == "POST" and path in actions:
+                    now = time.monotonic()
+                    if busy or (now - last_trigger_ts) < cooldown_s:
+                        last_status = "冷卻保護中，請稍候再試"
+                        _send_all(conn, _build_http_page(last_status))
+                    else:
+                        pending_label, pending_action = actions[path]
+                        last_status = "已觸發：" + pending_label
+                        # 先回傳 200 OK 並關閉連線，避免手機瀏覽器等待逾時重送
+                        _send_all(conn, _build_http_page(last_status))
+                else:
+                    _send_all(conn, _build_http_response("404 Not Found", "Not Found"))
+            except KeyboardInterrupt:
+                raise
+            except Exception as exc:
+                print("[WIFI WARN] 處理連線時發生例外：" + str(exc))
             finally:
-                led.value = False
-                busy = False
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+
+            if pending_action is not None:
+                busy = True
+                try:
+                    print("[WIFI TRIGGER] 收到遠端觸發：" + pending_label)
+                    led.value = True
+                    time.sleep(0.5)
+                    pending_action()
+                    last_trigger_ts = time.monotonic()
+                    last_status = "完成：" + pending_label + "（可再次觸發）"
+                finally:
+                    led.value = False
+                    busy = False
+    except KeyboardInterrupt:
+        print("[WIFI] 收到 Ctrl+C，正在安全釋放資源...")
+    finally:
+        try:
+            server.close()
+        except Exception:
+            pass
+        try:
+            if WIFI_MODE == "ap":
+                wifi.radio.stop_ap()
+            elif hasattr(wifi.radio, "stop_station"):
+                wifi.radio.stop_station()
+        except Exception:
+            pass
+        try:
+            wifi.radio.enabled = False
+        except Exception:
+            pass
+        led.value = False
+        print("[WIFI] 伺服器與無線介面已安全關閉。")
 
 
 if arm_pin.value:

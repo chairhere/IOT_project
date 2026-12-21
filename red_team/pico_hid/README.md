@@ -41,11 +41,17 @@
 利用 Pico 2 W 內建的 CYW43439 Wi-Fi 晶片模擬「先潛伏插入、待攻擊者離場後才遠端觸發」的威脅模型，藉此驗證防禦系統的持續監控能力。預設採用 **STA 模式（`WIFI_MODE = "sta"`）**，與一般物聯網連網架構一致、連線最穩定：
 
 1. **設定 Wi-Fi 帳密（建議放 `CIRCUITPY/settings.toml`，勿提交至 Git）**：
-   在 `CIRCUITPY` 根目錄建立 `settings.toml`：
+   在 `CIRCUITPY` 根目錄建立 `settings.toml`，可一次存多組熱點（最多支援 `WIFI_SSID_1`～`WIFI_SSID_3`，開機時會依序自動嘗試，**哪一個有開就會連上哪一個**）：
    ```toml
-   CIRCUITPY_WIFI_SSID = "你的2.4GHz熱點或WiFi名稱"
-   CIRCUITPY_WIFI_PASSWORD = "密碼"
+   # 第 1 組：筆電 2.4GHz 行動熱點（優先）
+   WIFI_SSID_1 = "LAPTOP-你的熱點名稱"
+   WIFI_PASS_1 = "筆電熱點密碼"
+
+   # 第 2 組：手機 2.4GHz 熱點（備援）
+   WIFI_SSID_2 = "你的手機熱點名稱"
+   WIFI_PASS_2 = "手機熱點密碼"
    ```
+   * **小技巧**：改用自訂鍵名 `WIFI_SSID_1` / `WIFI_PASS_1` 可避免與 CircuitPython 系統保留字 `CIRCUITPY_WIFI_SSID` 的開機自動連線衝突（程式仍保留向下相容）。
    * **重要提醒**：Pico 2 W 僅支援 **2.4GHz** Wi-Fi；若使用 **iPhone 個人熱點**，務必開啟「**最大相容性**」。
    * *(若想改回由 Pico 自開熱點，可將 `code.py` 中的 `WIFI_MODE` 設為 `"ap"`。)*
 2. **啟動與連線觸發**：
